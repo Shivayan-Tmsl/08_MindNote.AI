@@ -1,0 +1,41 @@
+import express from "express";
+import multer from "multer";
+import fs from "fs";
+
+import QuestionPaper from "../mongodb/models/QuestionPaper.js";
+
+const router = express.Router();
+
+const storage = multer.memoryStorage();
+const upload = multer({ storage });
+
+router.post("/upload", upload.single("file"), async (req, res) => {
+  try {
+    const { subject, year } = req.body;
+    const pdfBuffer = req.file.buffer;
+     const pdfParseModule = await import("pdf-parse");
+     const pdfParse = pdfParseModule.default || pdfParseModule;
+     console.log("pdfParse type:", typeof pdfParse); // should print: function
+
+    const pdfData = await pdfParse(pdfBuffer);
+    const text = pdfData.text;
+
+    const questions = text
+      .split(/\n\d+[\).]/)
+      .filter((q) => q.trim() !== "");
+
+    const newPaper = new QuestionPaper({
+      year,
+      subject,
+      questions,
+    });
+
+    await newPaper.save();
+    res.json({ message: "Paper uploaded and saved successfully!" });
+  } catch (error) {
+    console.error("Upload Error:", error);
+    res.status(500).json({ error: "Upload failed!" });
+  }
+});
+
+export default router;
